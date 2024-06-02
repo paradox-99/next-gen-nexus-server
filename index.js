@@ -21,7 +21,8 @@ const client = new MongoClient(uri, {
 
 async function run() {
     try {
-        const spotsCollection = client.db("nextGenNexus").collection("products");
+        const productsCollection = client.db("nextGenNexus").collection("products");
+        const usersCollection = client.db("nextGenNexus").collection("users");
 
         app.get("/products", async (req, res) => {
             const query = {};
@@ -29,6 +30,18 @@ async function run() {
             const products = await cursor.toArray();
             res.send(products);
         });
+
+        app.post("/createUsers", async(req, res) => {
+            const user = req.body;
+            const query = { uid: user.uid };
+            const userExists = await usersCollection.findOne(query);
+
+            if(userExists)
+                    return res.send({ message: 'user already exists', insertedId: null })
+
+            const result = await usersCollection.insertOne(user);
+            res.send(result);
+        })
 
     } finally {
 
