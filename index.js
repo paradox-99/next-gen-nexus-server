@@ -25,10 +25,21 @@ async function run() {
         const usersCollection = client.db("nextGenNexus").collection("users");
 
         app.get("/products", async (req, res) => {
-            const query = {};
-            const cursor = spotsCollection.find(query);
-            const products = await cursor.toArray();
+            const que = req.query;
+            const query1 = { status: que.status};
+            const featuredProducts =await productsCollection.find(query1).sort({creation_time: -1}).limit(4).toArray();
+            const trendingProducts =await productsCollection.find().sort({upvote_count: -1}).limit(6).toArray();
+            const products = {featuredProducts, trendingProducts} ;
             res.send(products);
+        });
+ 
+        app.patch("/product/updateUpvote/:id", async(req, res) => {
+            const id = req.params.id;
+            const upvote = req.body.updatedUpvote; 
+            const query = {_id: new ObjectId(id)};
+            const updatedDoc = { $set: { upvote_count: upvote }};
+            const result = await productsCollection.updateOne(query, updatedDoc);      
+            res.send(result);
         });
 
         app.post("/createUsers", async(req, res) => {
