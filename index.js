@@ -23,32 +23,60 @@ async function run() {
     try {
         const productsCollection = client.db("nextGenNexus").collection("products");
         const usersCollection = client.db("nextGenNexus").collection("users");
+        const reactsCollection = client.db("nextGenNexus").collection("reacts");
 
         app.get("/products", async (req, res) => {
             const que = req.query;
-            const query1 = { status: que.status};
-            const featuredProducts =await productsCollection.find(query1).sort({creation_time: -1}).limit(4).toArray();
-            const trendingProducts =await productsCollection.find().sort({upvote_count: -1}).limit(6).toArray();
-            const products = {featuredProducts, trendingProducts} ;
+            const query1 = { status: que.status };
+            const featuredProducts = await productsCollection.find(query1).sort({ creation_time: -1 }).limit(4).toArray();
+            const trendingProducts = await productsCollection.find().sort({ upvote_count: -1 }).limit(6).toArray();
+            const products = { featuredProducts, trendingProducts };
             res.send(products);
         });
- 
-        app.patch("/product/updateUpvote/:id", async(req, res) => {
+
+        app.get("/products/:id", async (req, res) => {
             const id = req.params.id;
-            const upvote = req.body.updatedUpvote; 
-            const query = {_id: new ObjectId(id)};
-            const updatedDoc = { $set: { upvote_count: upvote }};
-            const result = await productsCollection.updateOne(query, updatedDoc);      
+            const query = { _id: new ObjectId(id) };
+            const product = await productsCollection.findOne(query);
+            console.log(product);
+            res.send(product);
+        })
+
+        // vote count
+        app.patch("/product/updateUpvote/:id", async (req, res) => {
+            const id = req.params.id;
+            const upvote = req.body.updatedUpvote;
+            const query = { _id: new ObjectId(id) };
+            const updatedDoc = { $set: { upvote_count: upvote } };
+            const result = await productsCollection.updateOne(query, updatedDoc);
             res.send(result);
         });
 
-        app.post("/createUsers", async(req, res) => {
+        // store users liked products in database
+        app.post("/createUsersInteraction", async (req, res) => {
+            const data = req.body;
+            const result = await reactsCollection.insertOne(data)
+            res.send(result);
+        })
+
+        // check previous react 
+        app.get("/reacts/checkPreviousReact", async (req, res) => {
+            const { product_id, user_email } = req.query;
+            const reaction = await reactsCollection.findOne({ product_id: product_id, user_email: user_email });
+
+            if (reaction)
+                res.send({ availability: true })
+            else
+                res.send({ availability: false })
+        })
+
+        app.post("/createUsers", async (req, res) => {
             const user = req.body;
             const query = { uid: user.uid };
             const userExists = await usersCollection.findOne(query);
 
-            if(userExists)
-                    return res.send({ message: 'user already exists', insertedId: null })
+            if (userExists)
+                return res.send({ message: 'user already exists', insertedId: null })
 
             const result = await usersCollection.insertOne(user);
             res.send(result);
