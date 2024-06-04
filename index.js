@@ -24,6 +24,7 @@ async function run() {
         const productsCollection = client.db("nextGenNexus").collection("products");
         const usersCollection = client.db("nextGenNexus").collection("users");
         const reactsCollection = client.db("nextGenNexus").collection("reacts");
+        const reviewsCollection = client.db("nextGenNexus").collection("reviews");
 
         app.get("/products", async (req, res) => {
             const que = req.query;
@@ -38,7 +39,6 @@ async function run() {
             const id = req.params.id;
             const query = { _id: new ObjectId(id) };
             const product = await productsCollection.findOne(query);
-            console.log(product);
             res.send(product);
         })
 
@@ -68,6 +68,22 @@ async function run() {
                 res.send({ availability: true })
             else
                 res.send({ availability: false })
+        })
+
+        // store review to database
+        app.post("/postReview", async(req, res) => {
+            const data = req.body;
+            const result = await reviewsCollection.insertOne(data);
+            res.send(result);
+        })
+
+        // get reviews by id
+        app.get("/reviews/:id", async(req, res) => {
+            const id = req.params.id;
+            const query = { product_id: id };
+            const result = await reviewsCollection.find(query).toArray();
+            // console.log("res: ",result);
+            res.send(result)
         })
 
         app.post("/createUsers", async (req, res) => {
