@@ -86,6 +86,7 @@ async function run() {
             res.send(result)
         })
 
+        // api to insert new user in database
         app.post("/createUsers", async (req, res) => {
             const user = req.body;
             const query = { uid: user.uid };
@@ -96,6 +97,28 @@ async function run() {
 
             const result = await usersCollection.insertOne(user);
             res.send(result);
+        })
+
+        // api to count total product
+        app.get("/ProductsCount", async (req, res) => {
+            const count = await productsCollection.countDocuments();
+            res.send({ count });
+        })
+
+        // api to filter foods according to page number and items per page
+        app.get("/productsPerPage", async (req, res) => {
+            const page = parseInt(req.query.page); 
+            const itemsPerPage = parseInt(req.query.size);
+            const cursor = productsCollection.find().skip(itemsPerPage * page).limit(itemsPerPage);
+            const foods = await cursor.toArray();
+            res.send(foods);
+        })
+
+        // search products
+        app.get('/searchProducts', async(req, res) => {
+            const query = req.query.productName;
+            const foods = await productsCollection.find({ product_name: { $regex: query, $options: 'i' } }).toArray();
+            res.send(foods);
         })
 
     } finally {
