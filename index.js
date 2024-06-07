@@ -35,6 +35,32 @@ async function run() {
             res.send(products);
         });
 
+        // api to get specific product added by user
+        app.get("/products/:email", async (req, res) => {
+            const email = req.params.email;
+            const query = { "product_owner_info.owner_email": email };
+            const products = await productsCollection.find(query).toArray();
+            res.send(products);
+        })
+
+        // api too add new product
+        app.post("/addNewProduct", async(req, res) => {
+            const product = req.body;
+            product.creation_time = new Date(product.creation_time)
+            const result = await productsCollection.insertOne(product);
+            res.send(result);
+        }) 
+
+        // api to delete a product by user they have added
+        app.delete("/deleteProducts/product", async(req, res) => {
+            const id = req.query.id;
+            const email = req.query.email;
+            const query = { "_id": new ObjectId(id), "product_owner_info.owner_email": email };
+            const result = await productsCollection.deleteOne(query);
+            res.send(result);
+        })
+
+        // api 
         app.get("/products/:id", async (req, res) => {
             const id = req.params.id;
             const query = { _id: new ObjectId(id) };
@@ -62,7 +88,7 @@ async function run() {
         // check previous react 
         app.get("/reacts/checkPreviousReact", async (req, res) => {
             const { product_id, user_email } = req.query;
-            const reaction = await reactsCollection.findOne({ product_id: product_id, user_email: user_email });
+            const reaction = await reactsCollection.findOne({ product_id: product_id, user_email: user_email }); 
 
             if (reaction)
                 res.send({ availability: true })
