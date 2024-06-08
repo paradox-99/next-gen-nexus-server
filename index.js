@@ -25,6 +25,7 @@ async function run() {
         const usersCollection = client.db("nextGenNexus").collection("users");
         const reactsCollection = client.db("nextGenNexus").collection("reacts");
         const reviewsCollection = client.db("nextGenNexus").collection("reviews");
+        const couponsCollection = client.db("nextGenNexus").collection("coupons");
 
         app.get("/products", async (req, res) => {
             const que = req.query;
@@ -36,7 +37,7 @@ async function run() {
         });
 
         // api to get specific product added by user
-        app.get("/products/:email", async (req, res) => {
+        app.get("/userProducts/:email", async (req, res) => {
             const email = req.params.email;
             const query = { "product_owner_info.owner_email": email };
             const products = await productsCollection.find(query).toArray();
@@ -44,18 +45,18 @@ async function run() {
         })
 
         // api too add new product
-        app.post("/addNewProduct", async(req, res) => {
+        app.post("/addNewProduct", async (req, res) => {
             const product = req.body;
             product.creation_time = new Date(product.creation_time)
             const result = await productsCollection.insertOne(product);
             res.send(result);
-        }) 
+        })
 
         // api to delete a product by user they have added
-        app.delete("/deleteProducts/product", async(req, res) => {
+        app.delete("/deleteProducts/product", async (req, res) => {
             const id = req.query.id;
             const email = req.query.email;
-            const query = { "_id": new ObjectId(id), "product_owner_info.owner_email": email };
+            const query = { "_id": new ObjectId(id) };
             const result = await productsCollection.deleteOne(query);
             res.send(result);
         })
@@ -88,7 +89,7 @@ async function run() {
         // check previous react 
         app.get("/reacts/checkPreviousReact", async (req, res) => {
             const { product_id, user_email } = req.query;
-            const reaction = await reactsCollection.findOne({ product_id: product_id, user_email: user_email }); 
+            const reaction = await reactsCollection.findOne({ product_id: product_id, user_email: user_email });
 
             if (reaction)
                 res.send({ availability: true })
@@ -97,14 +98,14 @@ async function run() {
         })
 
         // store review to database
-        app.post("/postReview", async(req, res) => {
+        app.post("/postReview", async (req, res) => {
             const data = req.body;
             const result = await reviewsCollection.insertOne(data);
             res.send(result);
         })
 
         // get reviews by id
-        app.get("/reviews/:id", async(req, res) => {
+        app.get("/reviews/:id", async (req, res) => {
             const id = req.params.id;
             const query = { product_id: id };
             const result = await reviewsCollection.find(query).toArray();
@@ -133,7 +134,7 @@ async function run() {
 
         // api to filter foods according to page number and items per page
         app.get("/productsPerPage", async (req, res) => {
-            const page = parseInt(req.query.page); 
+            const page = parseInt(req.query.page);
             const itemsPerPage = parseInt(req.query.size);
             const cursor = productsCollection.find().skip(itemsPerPage * page).limit(itemsPerPage);
             const foods = await cursor.toArray();
@@ -141,10 +142,29 @@ async function run() {
         })
 
         // search products
-        app.get('/searchProducts', async(req, res) => {
+        app.get('/searchProducts', async (req, res) => {
             const query = req.query.productName;
             const foods = await productsCollection.find({ product_name: { $regex: query, $options: 'i' } }).toArray();
             res.send(foods);
+        })
+
+        // admin apis
+
+        // api too get coupons
+        app.get('/coupons', async (req, res) => {
+            const cursor = await couponsCollection.find().toArray();
+            res.send(cursor);
+        });
+
+        // api to show admin dashboard data
+        app.get('/adminDashboardData', async(req, res) => {
+            console.log("called");
+            const usersCount = await usersCollection.countDocuments();
+            const productsCount = await productsCollection.countDocuments();
+            const reviewsCount = await reviewsCollection.countDocuments();
+            const data = {usersCount, productsCount, reviewsCount};
+            console.log(data);
+            res.send({usersCount, productsCount, reviewsCount});
         })
 
     } finally {
