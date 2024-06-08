@@ -1,5 +1,7 @@
 const express = require("express");
 const cors = require("cors");
+const jwt = require('jsonwebtoken');
+const cookieParser = require('cookie-parser');
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 require("dotenv").config();
 const app = express();
@@ -157,14 +159,41 @@ async function run() {
         });
 
         // api to show admin dashboard data
-        app.get('/adminDashboardData', async(req, res) => {
+        app.get('/adminDashboardData', async (req, res) => {
             console.log("called");
             const usersCount = await usersCollection.countDocuments();
             const productsCount = await productsCollection.countDocuments();
             const reviewsCount = await reviewsCollection.countDocuments();
-            const data = {usersCount, productsCount, reviewsCount};
+            const data = { usersCount, productsCount, reviewsCount };
             console.log(data);
-            res.send({usersCount, productsCount, reviewsCount});
+            res.send({ usersCount, productsCount, reviewsCount });
+        })
+
+        // api to update coupon code
+        app.put('/updateCoupon/:id', async (req, res) => {
+            const id = req.params.id;
+            const couponCode = req.body;
+            const filter = { _id: new ObjectId(id) };
+            const options = { upsert: true };
+            const updateDoc = {
+                $set: couponCode
+            };
+            const result = await couponsCollection.updateOne(filter, updateDoc);
+            res.send(result);
+        })
+
+        // api to delete coupon
+        app.delete('/deleteCoupon/:id', async (req, res) => {
+            const id = req.params.id;
+            const result = await couponsCollection.deleteOne({ _id: new ObjectId(id) });
+            res.send(result);
+        })
+
+        // api to add coupon 
+        app.post('/addCoupon', async(req, res) => {
+            const coupon = req.body;
+            const result = await couponsCollection.insertOne(coupon);
+            res.send(result);
         })
 
     } finally {
