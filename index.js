@@ -7,8 +7,26 @@ require("dotenv").config();
 const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(cors());
+app.use(cors({
+    origin: [
+        'http://localhost:5173',
+    ],
+    credentials: true
+}));
 app.use(express.json());
+app.use(cookieParser());
+
+const verifyToken = async (req, res, next) => {
+    const token = req.cookies?.accessToken;
+    if (!token)
+        return res.status(401).send({ message: "Unauthorized" })
+    jwt.verify(token, process.env.ACCESS_TOKEN_SECRET, (err, decode) => {
+        if (err)
+            return res.status(403).send({ message: "Forbidden" })
+        req.user = decode
+        next();
+    })
+}
 
 const uri = `mongodb+srv://${process.env.db_name}:${process.env.db_password}@cluster0.qp0botc.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
@@ -28,6 +46,26 @@ async function run() {
         const reactsCollection = client.db("nextGenNexus").collection("reacts");
         const reviewsCollection = client.db("nextGenNexus").collection("reviews");
         const couponsCollection = client.db("nextGenNexus").collection("coupons");
+
+        // auth api
+        app.post("/jwt", async (req, res) => {
+            const user = req.body;
+            // console.log("User email: ",user.email);
+            // const accessToken = jwt.sign(user, process.env.ACCESS_TOKEN_SECRET, { expiresIn: '1h' })
+            // res.cookie('accessToken', accessToken, {
+            //     httpOnly: true,
+            //     secure: true,
+            //     sameSite: "none",
+            // })
+            //     .send({ success: true })
+        })
+
+        app.post('/logout', async (req, res) => {
+            const user = req.body;
+            // console.log('logging out', user);
+            res.clearCookie('accessToken', { maxAge: 0 }).send({ success: true })
+        })
+
 
         app.get("/products", async (req, res) => {
             const que = req.query;
@@ -190,7 +228,7 @@ async function run() {
         })
 
         // api to add coupon 
-        app.post('/addCoupon', async(req, res) => {
+        app.post('/addCoupon', async (req, res) => {
             const coupon = req.body;
             const result = await couponsCollection.insertOne(coupon);
             res.send(result);
