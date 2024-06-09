@@ -50,15 +50,33 @@ async function run() {
         // auth api
         app.post("/jwt", async (req, res) => {
             const user = req.body;
-            // console.log("User email: ",user.email);
-            // const accessToken = jwt.sign(user, process.env.ACCESS_TOKEN_SECRET, { expiresIn: '1h' })
-            // res.cookie('accessToken', accessToken, {
-            //     httpOnly: true,
-            //     secure: true,
-            //     sameSite: "none",
-            // })
-            //     .send({ success: true })
+            const accessToken = jwt.sign(user, process.env.ACCESS_TOKEN_SECRET, { expiresIn: '1h' })
+            res.send({accessToken})
         })
+
+        // api to verify admin
+        const verifyAdmin = async (req, res, next) => {
+            const email = req.decoded.email;
+            const query = { email: email };
+            const user = await usersCollection.findOne(query);
+            const isAdmin = user?.role === 'admin';
+            if (!isAdmin) {
+                return res.status(403).send({ message: 'forbidden access' });
+            }
+            next();
+        }
+
+        // api to verify admin
+        const verifyModerator = async (req, res, next) => {
+            const email = req.decoded.email;
+            const query = { email: email };
+            const user = await usersCollection.findOne(query);
+            const isAdmin = user?.role === 'moderator';
+            if (!isAdmin) {
+                return res.status(403).send({ message: 'forbidden access' });
+            }
+            next();
+        }
 
         app.post('/logout', async (req, res) => {
             const user = req.body;
@@ -203,7 +221,6 @@ async function run() {
             const productsCount = await productsCollection.countDocuments();
             const reviewsCount = await reviewsCollection.countDocuments();
             const data = { usersCount, productsCount, reviewsCount };
-            console.log(data);
             res.send({ usersCount, productsCount, reviewsCount });
         })
 
