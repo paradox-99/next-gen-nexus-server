@@ -62,20 +62,20 @@ async function run() {
             const email = req.decoded.email;
             const query = { email: email };
             const user = await usersCollection.findOne(query);
-            const isAdmin = user?.role === 'admin';
+            const isAdmin = user?.designation === 'admin';
             if (!isAdmin) {
                 return res.status(403).send({ message: 'forbidden access' });
             }
             next();
         }
 
-        // api to verify admin
+        // api to verify moderator
         const verifyModerator = async (req, res, next) => {
             const email = req.decoded.email;
             const query = { email: email };
             const user = await usersCollection.findOne(query);
-            const isAdmin = user?.role === 'moderator';
-            if (!isAdmin) {
+            const isModerator = user?.designation === 'moderator';
+            if (!isModerator) {
                 return res.status(403).send({ message: 'forbidden access' });
             }
             next();
@@ -122,7 +122,7 @@ async function run() {
         // api to find designation of user
         app.get('/users/checkDesignation/:email', verifyToken, async (req, res) => {
             const email = req.params.email;
-            if (email !== req.decoded.email) 
+            if (email !== req.decoded.email)
                 return res.status(403).send({ message: 'forbidden access' })
 
             const query = { email: email };
@@ -264,19 +264,61 @@ async function run() {
 
 
         // api to load all users
-        app.get("/users", async(req, res) => {
-            const users = await usersCollection.find().toArray();
+        app.get("/users",verifyToken, verifyAdmin, async (req, res) => {
+            const users = await usersCollection.aggregate([
+                {
+                    $addFields: {
+                        designationWeight: {
+                            $switch: {
+                                branches: [
+                                    { case: { $eq: ["$designation", "admin"] }, then: 1 },
+                                    { case: { $eq: ["$designation", "moderator"] }, then: 2 }
+                                ],
+                                default: 3
+                            }
+                        }
+                    }
+                },
+                {
+                    $sort: { designationWeight: 1 }
+                },
+                {
+                    $project: { designationWeight: 0 }
+                }
+            ]).toArray();
             res.send(users);
         })
 
+        // api to make admin
+        app.patch("/makeAdmin/:id", verifyToken, verifyAdmin, async (req, res) => {
+            const id = req.params.id;
+            const filter = { _id: new ObjectId(id) };
+            const updateDoc = {
+                $set: { designation: "admin" }
+            };
+            const result = await usersCollection.updateOne(filter, updateDoc);
+            res.send(result);
+        })
+
+        // api to make moderator
+        app.patch("/makeModerator/:id", verifyToken, verifyAdmin, async (req, res) => {
+            const id = req.params.id;
+            const filter = { _id: new ObjectId(id) };
+            const updateDoc = {
+                $set: { designation: "moderator" }
+            };
+            const result = await usersCollection.updateOne(filter, updateDoc);
+            res.send(result);
+        })
+
         // api too get coupons
-        app.get('/coupons', async (req, res) => {
+        app.get('/coupons', verifyToken, verifyAdmin, async (req, res) => {
             const cursor = await couponsCollection.find().toArray();
             res.send(cursor);
         });
 
         // api to show admin dashboard data
-        app.get('/adminDashboardData', async (req, res) => {
+        app.get('/adminDashboardData', verifyToken, verifyAdmin, async (req, res) => {
             console.log("called");
             const usersCount = await usersCollection.countDocuments();
             const productsCount = await productsCollection.countDocuments();
@@ -286,7 +328,7 @@ async function run() {
         })
 
         // api to update coupon code
-        app.put('/updateCoupon/:id', async (req, res) => {
+        app.put('/updateCoupon/:id', verifyToken, verifyAdmin, async (req, res) => {
             const id = req.params.id;
             const couponCode = req.body;
             const filter = { _id: new ObjectId(id) };
@@ -299,14 +341,14 @@ async function run() {
         })
 
         // api to delete coupon
-        app.delete('/deleteCoupon/:id', async (req, res) => {
+        app.delete('/deleteCoupon/:id', verifyToken, verifyAdmin, async (req, res) => {
             const id = req.params.id;
             const result = await couponsCollection.deleteOne({ _id: new ObjectId(id) });
             res.send(result);
         })
 
         // api to add coupon 
-        app.post('/addCoupon', async (req, res) => {
+        app.post('/addCoupon', verifyToken, verifyAdmin, async (req, res) => {
             const coupon = req.body;
             const result = await couponsCollection.insertOne(coupon);
             res.send(result);
