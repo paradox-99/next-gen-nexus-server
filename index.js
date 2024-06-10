@@ -17,15 +17,18 @@ app.use(express.json());
 app.use(cookieParser());
 
 const verifyToken = async (req, res, next) => {
-    const token = req.cookies?.accessToken;
-    if (!token)
-        return res.status(401).send({ message: "Unauthorized" })
-    jwt.verify(token, process.env.ACCESS_TOKEN_SECRET, (err, decode) => {
-        if (err)
-            return res.status(403).send({ message: "Forbidden" })
-        req.user = decode
+    // console.log("verify: ", req.headers.authorization);
+    if (!req.headers.authorization) {
+        return res.status(401).send({ message: 'unauthorized access' });
+    }
+    const token = req.headers.authorization.split(' ')[1];
+    jwt.verify(token, process.env.ACCESS_TOKEN_SECRET, (err, decoded) => {
+        if (err) {
+            return res.status(401).send({ message: 'unauthorized access' })
+        }
+        req.decoded = decoded;
         next();
-    })
+    });
 }
 
 const uri = `mongodb+srv://${process.env.db_name}:${process.env.db_password}@cluster0.qp0botc.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
@@ -51,7 +54,7 @@ async function run() {
         app.post("/jwt", async (req, res) => {
             const user = req.body;
             const accessToken = jwt.sign(user, process.env.ACCESS_TOKEN_SECRET, { expiresIn: '1h' })
-            res.send({accessToken})
+            res.send({ accessToken })
         })
 
         // api to verify admin
@@ -78,13 +81,63 @@ async function run() {
             next();
         }
 
-        app.post('/logout', async (req, res) => {
-            const user = req.body;
-            // console.log('logging out', user);
-            res.clearCookie('accessToken', { maxAge: 0 }).send({ success: true })
+        // app.post('/logout', async (req, res) => {
+        //     const user = req.body;
+        //     // console.log('logging out', user);
+        //     res.clearCookie('accessToken', { maxAge: 0 }).send({ success: true })
+        // })
+
+        // api to check admin
+        app.get('/users/checkAdmin/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+            if (email !== req.decoded.email) {
+                return res.status(403).send({ message: 'forbidden access' })
+            }
+
+            const query = { email: email };
+            const user = await usersCollection.findOne(query);
+            let admin = false;
+            if (user) {
+                admin = user?.designation === 'admin';
+            }
+            res.send({ admin });
         })
 
+        // api to check moderator
+        app.get('/users/checkModerator/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+            if (email !== req.decoded.email) {
+                return res.status(403).send({ message: 'forbidden access' })
+            }
 
+            const query = { email: email };
+            const user = await usersCollection.findOne(query);
+            let moderator = false;
+            if (user) {
+                moderator = user?.designation === 'moderator';
+            }
+            res.send({ moderator });
+        })
+
+        // api to find designation of user
+        app.get('/users/checkDesignation/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+            if (email !== req.decoded.email) 
+                return res.status(403).send({ message: 'forbidden access' })
+
+            const query = { email: email };
+            const user = await usersCollection.findOne(query);
+            if (user) {
+                if (user?.designation === 'admin')
+                    res.send({ designation: 'admin' });
+                else if (user?.designation === 'moderator')
+                    res.send({ designation: 'moderator' });
+                else
+                    res.send({ designation: 'user' });
+            }
+        })
+
+        // api to get featured and trending products for home page
         app.get("/products", async (req, res) => {
             const que = req.query;
             const query1 = { status: que.status };
@@ -206,7 +259,15 @@ async function run() {
             res.send(foods);
         })
 
+
         // admin apis
+
+
+        // api to load all users
+        app.get("/users", async(req, res) => {
+            const users = await usersCollection.find().toArray();
+            res.send(users);
+        })
 
         // api too get coupons
         app.get('/coupons', async (req, res) => {
