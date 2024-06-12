@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const cookieParser = require('cookie-parser');
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 require("dotenv").config();
+const stripe = require('stripe')(process.env.Stripe_secrete);
 const app = express();
 const port = process.env.PORT || 3000;
 
@@ -17,7 +18,6 @@ app.use(express.json());
 app.use(cookieParser());
 
 const verifyToken = async (req, res, next) => {
-    // console.log("verify: ", req.headers.authorization);
     if (!req.headers.authorization) {
         return res.status(401).send({ message: 'unauthorized access' });
     }
@@ -49,6 +49,7 @@ async function run() {
         const reactsCollection = client.db("nextGenNexus").collection("reacts");
         const reviewsCollection = client.db("nextGenNexus").collection("reviews");
         const couponsCollection = client.db("nextGenNexus").collection("coupons");
+        const paymentsCollection = client.db("nextGenNexus").collection("payments");
 
         // auth api
         app.post("/jwt", async (req, res) => {
@@ -80,12 +81,6 @@ async function run() {
             }
             next();
         }
-
-        // app.post('/logout', async (req, res) => {
-        //     const user = req.body;
-        //     // console.log('logging out', user);
-        //     res.clearCookie('accessToken', { maxAge: 0 }).send({ success: true })
-        // })
 
         // api to check admin
         app.get('/users/checkAdmin/:email', verifyToken, async (req, res) => {
@@ -138,6 +133,39 @@ async function run() {
         })
 
 
+        // payment api 
+
+
+        app.post("/create-payment-intent", async (req, res) => {
+            const { price } = req.body;
+            const amount = parseInt(100 * price);
+
+            const paymentIntent = await stripe.paymentIntents.create({
+                amount: amount,
+                currency: 'usd',
+                payment_method_types: ['card']
+            });
+
+            res.send({
+                clientSecret: paymentIntent.client_secret
+            })
+        })
+
+        // api to insert payment data in database
+        app.post("/savePaymentInfo", async(req, res) => {
+            const info = req.body;
+            const result = await paymentsCollection.insertOne(info);
+            res.send(result);
+        })
+
+        // api to update users subscription status
+        app.patch("/updateUserSubscription/:id", async(req,res) => {
+            const id = req.params.id;
+            const filter = { uid: id };
+            const updateDoc = { $set: { subscription: "subscribed" } };
+            const result = await usersCollection.updateOne(filter, updateDoc);
+            res.send(result);
+        })
 
 
         // api to get featured and trending products for home page
@@ -223,7 +251,6 @@ async function run() {
             const id = req.params.id;
             const query = { product_id: id };
             const result = await reviewsCollection.find(query).toArray();
-            // console.log("res: ",result);
             res.send(result)
         })
 
@@ -272,6 +299,25 @@ async function run() {
             const result = await productsCollection.updateOne(filter, updateDoc);
             res.send(result);
         })
+
+        // check coupon code
+        app.get("/checkCoupon", async (req, res) => {
+            const couponCode = req.query.code;
+            const coupon = await couponsCollection.findOne({ coupon_code: couponCode })
+            if (coupon) {
+                res.send({ message: "coupon is valid", discount: parseInt(coupon.discount_amount) });
+            } else {
+                res.send({ message: "coupon is not valid", discount: 0 });
+            }
+        })
+
+        // api to get user data
+        app.get("/getUserInfo/:id", async(req,res) => {
+            const id = req.params.id;
+            const user = await usersCollection.findOne({ uid: id });
+            res.send(user);
+        })
+
 
 
         // admin apis
@@ -333,7 +379,6 @@ async function run() {
 
         // api to show admin dashboard data
         app.get('/adminDashboardData', verifyToken, verifyAdmin, async (req, res) => {
-            console.log("called");
             const usersCount = await usersCollection.countDocuments();
             const productsCount = await productsCollection.countDocuments();
             const reviewsCount = await reviewsCollection.countDocuments();
@@ -401,7 +446,6 @@ async function run() {
         // api to make product accepted
         app.patch("/makeAccepted/:id", verifyToken, verifyModerator, async (req, res) => {
             const id = req.params.id;
-            console.log(id);
             const filter = { _id: new ObjectId(id) };
             const updateDoc = {
                 $set: { status: "approved" }
@@ -433,7 +477,7 @@ async function run() {
         })
 
         // api to get reported products
-        app.get("/reportedProducts", verifyToken, verifyModerator, async(req, res) => {
+        app.get("/reportedProducts", verifyToken, verifyModerator, async (req, res) => {
             const cursor = await productsCollection.find({ status: "reported" }).toArray();
             res.send(cursor);
         })
