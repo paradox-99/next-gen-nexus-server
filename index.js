@@ -137,6 +137,9 @@ async function run() {
             }
         })
 
+
+
+
         // api to get featured and trending products for home page
         app.get("/products", async (req, res) => {
             const que = req.query;
@@ -172,7 +175,7 @@ async function run() {
             res.send(result);
         })
 
-        // api 
+        // api to get product details
         app.get("/products/:id", async (req, res) => {
             const id = req.params.id;
             const query = { _id: new ObjectId(id) };
@@ -239,7 +242,7 @@ async function run() {
 
         // api to count total product
         app.get("/ProductsCount", async (req, res) => {
-            const count = await productsCollection.countDocuments();
+            const count = await productsCollection.countDocuments({ status: { $nin: ["pending", "rejected"] } });
             res.send({ count });
         })
 
@@ -247,7 +250,7 @@ async function run() {
         app.get("/productsPerPage", async (req, res) => {
             const page = parseInt(req.query.page);
             const itemsPerPage = parseInt(req.query.size);
-            const cursor = productsCollection.find().skip(itemsPerPage * page).limit(itemsPerPage);
+            const cursor = productsCollection.find({ status: { $nin: ["pending", "rejected"] } }).skip(itemsPerPage * page).limit(itemsPerPage);
             const foods = await cursor.toArray();
             res.send(foods);
         })
@@ -255,8 +258,19 @@ async function run() {
         // search products
         app.get('/searchProducts', async (req, res) => {
             const query = req.query.productName;
-            const foods = await productsCollection.find({ product_name: { $regex: query, $options: 'i' } }).toArray();
+            const foods = await productsCollection.find({ product_name: { $regex: query, $options: 'i' }, status: { $nin: ["pending", "rejected"] } }).toArray();
             res.send(foods);
+        })
+
+        // api to make report product
+        app.patch("/reportProduct/:id", async (req, res) => {
+            const id = req.params.id;
+            const filter = { _id: new ObjectId(id) };
+            const updateDoc = {
+                $set: { status: "reported" }
+            };
+            const result = await productsCollection.updateOne(filter, updateDoc);
+            res.send(result);
         })
 
 
@@ -264,7 +278,7 @@ async function run() {
 
 
         // api to load all users
-        app.get("/users",verifyToken, verifyAdmin, async (req, res) => {
+        app.get("/users", verifyToken, verifyAdmin, async (req, res) => {
             const users = await usersCollection.aggregate([
                 {
                     $addFields: {
@@ -351,6 +365,84 @@ async function run() {
         app.post('/addCoupon', verifyToken, verifyAdmin, async (req, res) => {
             const coupon = req.body;
             const result = await couponsCollection.insertOne(coupon);
+            res.send(result);
+        })
+
+
+        // moderators api
+
+
+        // api to get review list products
+        app.get("/reviewProducts", verifyToken, verifyModerator, async (req, res) => {
+            const cursor = await productsCollection.aggregate([
+                {
+                    $addFields: {
+                        statusWeight: {
+                            $switch: {
+                                branches: [
+                                    { case: { $eq: ["$status", "pending"] }, then: 1 },
+                                    { case: { $eq: ["$status", "rejected"] }, then: 2 }
+                                ],
+                                default: 3
+                            }
+                        }
+                    }
+                },
+                {
+                    $sort: { statusWeight: 1 }
+                },
+                {
+                    $project: { statusWeight: 0 }
+                }
+            ]).toArray();
+            res.send(cursor);
+        })
+
+        // api to make product accepted
+        app.patch("/makeAccepted/:id", verifyToken, verifyModerator, async (req, res) => {
+            const id = req.params.id;
+            console.log(id);
+            const filter = { _id: new ObjectId(id) };
+            const updateDoc = {
+                $set: { status: "approved" }
+            };
+            const result = await productsCollection.updateOne(filter, updateDoc);
+            res.send(result);
+        })
+
+        // api to make product featured
+        app.patch("/makeFeatured/:id", verifyToken, verifyModerator, async (req, res) => {
+            const id = req.params.id;
+            const filter = { _id: new ObjectId(id) };
+            const updateDoc = {
+                $set: { status: "featured" }
+            };
+            const result = await productsCollection.updateOne(filter, updateDoc);
+            res.send(result);
+        })
+
+        // api to reject product
+        app.patch("/rejectProduct/:id", verifyToken, verifyModerator, async (req, res) => {
+            const id = req.params.id;
+            const filter = { _id: new ObjectId(id) };
+            const updateDoc = {
+                $set: { status: "rejected" }
+            };
+            const result = await productsCollection.updateOne(filter, updateDoc);
+            res.send(result);
+        })
+
+        // api to get reported products
+        app.get("/reportedProducts", verifyToken, verifyModerator, async(req, res) => {
+            const cursor = await productsCollection.find({ status: "reported" }).toArray();
+            res.send(cursor);
+        })
+
+        // api to delete reported product by moderator
+        app.delete("/deleteReportedProducts/product", async (req, res) => {
+            const id = req.query.id;
+            const query = { "_id": new ObjectId(id) };
+            const result = await productsCollection.deleteOne(query);
             res.send(result);
         })
 
