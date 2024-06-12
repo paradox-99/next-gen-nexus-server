@@ -11,6 +11,8 @@ const port = process.env.PORT || 3000;
 app.use(cors({
     origin: [
         'http://localhost:5173',
+        'https://nextgennexus-50e37.web.app',
+        'https://nextgennexus-50e37.firebaseapp.com'
     ],
     credentials: true
 }));
@@ -152,14 +154,14 @@ async function run() {
         })
 
         // api to insert payment data in database
-        app.post("/savePaymentInfo", async(req, res) => {
+        app.post("/savePaymentInfo", async (req, res) => {
             const info = req.body;
             const result = await paymentsCollection.insertOne(info);
             res.send(result);
         })
 
         // api to update users subscription status
-        app.patch("/updateUserSubscription/:id", async(req,res) => {
+        app.patch("/updateUserSubscription/:id", async (req, res) => {
             const id = req.params.id;
             const filter = { uid: id };
             const updateDoc = { $set: { subscription: "subscribed" } };
@@ -312,10 +314,17 @@ async function run() {
         })
 
         // api to get user data
-        app.get("/getUserInfo/:id", async(req,res) => {
+        app.get("/getUserInfo/:id", async (req, res) => {
             const id = req.params.id;
             const user = await usersCollection.findOne({ uid: id });
             res.send(user);
+        })
+
+        // api to get coupons for homepage
+        app.get('/coupons', async (req, res) => {
+            const cursor = couponsCollection.find().limit(4);
+            const coupons = await cursor.toArray();
+            res.send(coupons);
         })
 
 
