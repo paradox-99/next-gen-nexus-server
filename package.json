@@ -17,6 +17,7 @@
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^6.7.0",
+    "next-gen-nexus-server": "file:",
     "stripe": "^15.10.0"
   }
 }
